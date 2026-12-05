@@ -1,0 +1,19 @@
+# Python 실행 중 생성되는 파일
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.deps/
+
+# 로컬 설정·실행 기록·전송 파일
+.env
+.env.*
+!.env.example
+*.log
+uploads/
+downloads/
+local-data/
+
+# 운영체제 임시 파일
+.DS_Store
+Thumbs.db
