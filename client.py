@@ -1,4 +1,4 @@
-"""학습 1묶음: socket과 서버 주소 준비. pass는 이후에 채울 함수의 자리다."""
+"""학습 2묶음: 소켓 생성까지. 주소 할당·접속·통신은 아직 구현하지 않았다."""
 from socket import socket, AF_INET, SOCK_STREAM
 
 HOST = '127.0.0.1'
@@ -11,7 +11,7 @@ class Connection:
         pass
 
     def connect(self):
-        pass
+        self.connection_socket = socket(AF_INET, SOCK_STREAM)
 
     def send(self, command, *fields):
         pass
