@@ -28,6 +28,9 @@ class Connection:
     def send_line(self, *fields):
         pass
 
+    def send_bytes(self, data):
+        pass
+
     def receive_into_buffer(self, deadline=None):
         pass
 
