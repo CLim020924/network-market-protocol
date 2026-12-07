@@ -1,0 +1,120 @@
+함수 위치·인자·반환값 - 전체 완성본 기준
+self는 호출 대상 객체. *fields는 여러 위치 인자를 tuple로 모은다.
+body=b''는 생략 시 빈 bytes, 지정 시 body=...로 전달하는 사진 본문이다.
+명시적인 return 값이 없는 함수는 None을 반환한다. 서버 처리 결과는 소켓으로 따로 전송한다.
+
+server.py
+  15줄 class ClientConnection
+    16줄 __init__(self, connection_socket)
+      인스턴스 자료 초기화; None. 생성 표현식은 초기화된 객체 반환.
+    24줄 receive_into_buffer(self)
+      recv 결과 bytes 누적; None.
+    37줄 receive_line(self)
+      헤더 한 줄 str 반환.
+    49줄 receive_bytes(self, byte_count)
+      byte_count 길이의 bytes 반환; 나머지는 버퍼 보관.
+    56줄 send(self, *fields, body=b'')
+      콜론 구분 헤더와 선택적 body bytes 전송; None.
+    67줄 close(self)
+      이름에 해당하는 처리 수행; None.
+    76줄 send_list(connection, list_kind, rows, *context)
+      이름에 해당하는 처리 수행; None.
+    84줄 parse_positive_integer(text)
+      양의 정수 int 반환. 오류 시 ValueError.
+    90줄 validate_text(text, max_characters)
+      공백·길이·구분자 검사; None 또는 ValueError.
+  96줄 class UserService
+    97줄 __init__(self)
+      인스턴스 자료 초기화; None. 생성 표현식은 초기화된 객체 반환.
+    103줄 broadcast(self, *fields)
+      이름에 해당하는 처리 수행; None.
+    107줄 unregister(self, connection)
+      실제로 해당 온라인 연결을 지웠으면 True, 아니면 False.
+    115줄 handle(self, connection, fields)
+      이름에 해당하는 처리 수행; None.
+  133줄 class ProductService
+    134줄 __init__(self, users)
+      인스턴스 자료 초기화; None. 생성 표현식은 초기화된 객체 반환.
+    140줄 get_item(self, item_id_text)
+      검사한 상품 dict 복사본 반환.
+    147줄 make_item_row(self, item)
+      ITEM 필드 tuple 반환.
+    153줄 handle(self, connection, fields, photo=b'')
+      이름에 해당하는 처리 수행; None.
+  211줄 class ChatService
+    212줄 __init__(self, users, products)
+      인스턴스 자료 초기화; None. 생성 표현식은 초기화된 객체 반환.
+    220줄 remove_for_user(self, user_id)
+      이름에 해당하는 처리 수행; None.
+    228줄 get_participating_room(self, connection, room_id_text)
+      권한 검사한 방 dict 반환.
+    237줄 make_room_row(self, room)
+      ROOM 필드 tuple 반환.
+    243줄 handle(self, connection, fields)
+      이름에 해당하는 처리 수행; None.
+  282줄 class Server
+    283줄 __init__(self)
+      인스턴스 자료 초기화; None. 생성 표현식은 초기화된 객체 반환.
+    297줄 process_message(self, connection, line)
+      이름에 해당하는 처리 수행; None.
+    327줄 handle_connection(self, connection)
+      이름에 해당하는 처리 수행; None.
+    344줄 serve(self, host=HOST, port=PORT)
+      이름에 해당하는 처리 수행; None.
+
+client.py
+  15줄 class Client
+    16줄 __init__(self, host=HOST, port=PORT, echo=False)
+      인스턴스 자료 초기화; None. 생성 표현식은 초기화된 객체 반환.
+    36줄 connect(self, name)
+      접속·ID 등록 후 사용자 ID(int) 반환.
+    54줄 send(self, command, *fields, body=b'')
+      콜론 구분 헤더와 선택적 body bytes 전송; None.
+    69줄 receive_into_buffer(self)
+      recv 결과 bytes 누적; None.
+    81줄 receive_line(self)
+      헤더 한 줄 str 반환.
+    91줄 receive_bytes(self, byte_count)
+      byte_count 길이의 bytes 반환; 나머지는 버퍼 보관.
+    98줄 listen_for_messages(self)
+      이름에 해당하는 처리 수행; None.
+    114줄 close(self)
+      이름에 해당하는 처리 수행; None.
+    124줄 emit(self, event_kind, **data)
+      네트워크 전송 없이 UI 큐에 결과 dict 저장; None.
+    129줄 handle_list(self, fields)
+      BEGIN은 None, END는 완성된 행 dict 반환.
+    143줄 handle_message(self, fields)
+      이름에 해당하는 처리 수행; None.
+  173줄 class ProductClient
+    174줄 __init__(self, client)
+      인스턴스 자료 초기화; None. 생성 표현식은 초기화된 객체 반환.
+    178줄 read_photo(self, path)
+      선택한 파일을 제한된 크기까지 읽어 bytes 반환.
+    186줄 create_item(self, title, price, description, photo=b'')
+      이름에 해당하는 처리 수행; None.
+    191줄 edit_item(self, item_id, title, price, description)
+      이름에 해당하는 처리 수행; None.
+    194줄 list_items(self, keyword='')
+      이름에 해당하는 처리 수행; None.
+    200줄 detail(self, item_id)
+      이름에 해당하는 처리 수행; None.
+    204줄 handle_response(self, fields)
+      응답 추가 정보 dict 반환. 정보가 없으면 {}.
+    223줄 handle_item(self, fields)
+      이름에 해당하는 처리 수행; None.
+  238줄 class ChatClient
+    239줄 __init__(self, client)
+      인스턴스 자료 초기화; None. 생성 표현식은 초기화된 객체 반환.
+    243줄 open_room(self, item_id)
+      이름에 해당하는 처리 수행; None.
+    246줄 list_rooms(self)
+      이름에 해당하는 처리 수행; None.
+    250줄 chat(self, room_id, message_text)
+      이름에 해당하는 처리 수행; None.
+    253줄 handle_response(self, fields)
+      응답 추가 정보 dict 반환. 정보가 없으면 {}.
+    267줄 handle_chat(self, fields)
+      이름에 해당하는 처리 수행; None.
+    290줄 main()
+      이름에 해당하는 처리 수행; None.

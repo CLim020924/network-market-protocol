@@ -1,0 +1,60 @@
+코드 공부 순서 — 상품 문의·실시간 채팅
+
+서버와 클라이언트를 한 기능씩 짝지어 본다. 현재 Git 최상위와 이 폴더 모두 전체 기능 완성본이다. 파일 위에서 아래는 함수 정의 순서이며,
+실제 동작은 맨 아래 실행 부분에서 시작해 호출된 함수 본문으로 들어간다.
+클래스를 만든다고 그 안의 모든 def가 순서대로 실행되는 것은 아니다.
+
+1. 접속과 수신
+  서버 맨 아래 Server().serve() → serve의 socket/bind/listen/accept.
+  accept의 반환값은 (연결된 서버 측 소켓, 클라이언트 주소)다.
+  ClientConnection(연결소켓) → __init__으로 한 연결의 소켓·버퍼·잠금을 보관.
+  Thread(...handle_connection..., args=(connection,)).start()로 사용자마다 요청을 받는다.
+  클라이언트 main → Client() → connect(이름) → 소켓 생성/connect/수신 스레드 시작.
+  양쪽 receive_line → receive_into_buffer → recv. LF 한 줄을 꺼내 분류 함수에 전달.
+  서버의 accept 대기와 사용자별 recv 대기는 별도로 진행된다.
+
+2. 사용자 등록
+  Client.connect → send('ID',이름) → 서버 process_message → UserService.handle.
+  서버가 새 번호와 연결을 등록 → Success:ID:번호:이름.
+  Client.listen_for_messages → handle_message의 ID 부분 → user_id/name 저장.
+  UI 버튼을 누르지 않아도 접속 뒤 이 등록 요청은 자동 실행된다.
+
+3. 상품
+  UI 등록 버튼 → ProductClient.create_item → Client.send('SELL',...).
+  서버 process_message → ProductService.handle → 상품ID 발급·저장·응답·통지.
+  목록/검색/상세/수정도 같은 상품 클래스로 간다.
+  ITEM 응답은 ProductClient.handle_item이 숫자와 문자열을 해석한다.
+  공통 BEGIN/END는 Client.handle_list가 개수와 행을 관리한다.
+
+4. 문의방과 채팅
+  UI 문의 → ChatClient.open_room → ROOM:상품ID.
+  서버 ChatService.handle에서 상품·상대 접속·자기 글 여부를 검사하고 방 생성/재사용.
+  UI는 ROOMS로 자신의 방을 표시한다.
+  UI 보내기 → ChatClient.chat → CHAT:방ID:내용.
+  서버는 참여자 검사 후 두 사용자의 현재 연결로 MESSAGE를 보낸다.
+  클라이언트 ChatClient.handle_chat → emit('message',...) → UI poll/handle_event.
+  emit은 서버로 보내는 함수가 아니다. 수신 결과를 같은 프로그램의 UI 큐에 넣는다.
+
+5. 자동 동작과 종료
+  처음 접속하면 목록·방 목록 요청을 자동 전송한다.
+  NOTICE를 받은 UI는 목록을 다시 요청한다. 서버가 지속적으로 화면을 밀어 보내는 게 아니다.
+  창 닫기 → Client.close → 서버 recv가 종료를 감지 → 연결·이름·관련 방 정리.
+  종료용 업무 명령이나 재접속 복구는 없다.
+
+남긴 객체의 이유
+  서버 ClientConnection: 동시에 접속한 사람마다 소켓·버퍼가 다르다.
+  서버 UserService: ID 발급과 온라인 소켓 조회 자료를 관리한다.
+  서버 ProductService / ChatService: 상품과 방·메시지 규칙을 분리한다.
+  서버 Server: 접속 수락·스레드·요청 분류를 담당한다.
+  클라이언트 Client: 연결·ID·공통 메시지 수신/송신, 상품/채팅 담당 선택.
+  클라이언트 ProductClient / ChatClient: 해당 기능의 요청과 응답 해석.
+  별도 Connection / UserClient / Snapshot 객체는 제거했다.
+
+사진 추가 흐름
+  상품 등록 UI에서 선택 → ProductClient.read_photo(path)가 bytes 반환.
+  create_item(..., photo)가 SELL 헤더에 길이를 넣고 body=photo로 전송.
+  Server.process_message가 receive_bytes(길이)로 본문을 먼저 수신.
+  ProductService.handle이 이미지와 상품 정보를 검사한 후 한 상품에 저장.
+  ProductClient.detail → DETAIL과 PHOTO 요청 → PHOTO 헤더와 본문 수신.
+  emit('photo', item_id=..., data=...) → UI에서 해당 상품이 선택된 경우 미리보기.
+  사진은 상품 기능에 포함하며 새 클래스나 사진 전용 스레드·송신 큐는 만들지 않았다.
