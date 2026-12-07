@@ -1,5 +1,6 @@
-"""학습 2묶음: 소켓 생성까지. 주소 할당·접속·통신은 아직 구현하지 않았다."""
-from socket import socket, AF_INET, SOCK_STREAM
+"""학습 3묶음: 다중 TCP 접속과 종료. 메시지 수신·사용자 등록은 다음 묶음에서 채운다."""
+from socket import socket, AF_INET, SOCK_STREAM, SOL_SOCKET, SO_REUSEADDR, SHUT_RDWR, timeout
+from threading import Lock, Event
 
 HOST = '127.0.0.1'
 PORT = 5070
@@ -8,7 +9,8 @@ PORT = 5070
 # 1. 연결: 각 사용자의 서버 측 소켓·버퍼·송신 큐. 업무 자료는 보관하지 않는다.
 class ClientConnection:
     def __init__(self, connection_socket):
-        pass
+        self.connection_socket = connection_socket
+        self.closed_event = Event()
 
     def receive_into_buffer(self, deadline=None):
         pass
@@ -23,7 +25,12 @@ class ClientConnection:
         pass
 
     def close(self):
-        pass
+        self.closed_event.set()
+        try:
+            self.connection_socket.shutdown(SHUT_RDWR)
+        except OSError:
+            pass
+        self.connection_socket.close()
 
 
 def queue_message(connection, *fields, body=b''):
@@ -141,7 +148,9 @@ class PhotoService:
 # 7. 실행과 분류: 업무 규칙은 서비스에 위임한다. 같은 서버 인스턴스가 자료/잠금을 공유한다.
 class Server:
     def __init__(self):
-        pass
+        self.state_lock = Lock()
+        self.stop_event = Event()
+        self.connections = set()
 
     def process_message(self, connection, line):
         pass
@@ -154,6 +163,30 @@ class Server:
 
     def serve(self, host=HOST, port=PORT):
         server_socket = socket(AF_INET, SOCK_STREAM)
+        server_socket.setsockopt(SOL_SOCKET, SO_REUSEADDR, 1)
+        try:
+            server_socket.bind((host, port))
+            server_socket.listen(10)
+            server_socket.settimeout(0.5)
+            print('서버 시작:', server_socket.getsockname(), '/ 종료: Ctrl+C', flush=True)
+            while not self.stop_event.is_set():
+                try:
+                    connection_socket, address = server_socket.accept()
+                except timeout:
+                    continue
+                connection = ClientConnection(connection_socket)
+                with self.state_lock:
+                    self.connections.add(connection)
+                print('연결:', address, connection_socket, flush=True)
+        except KeyboardInterrupt:
+            pass
+        finally:
+            self.stop_event.set()
+            server_socket.close()
+            with self.state_lock:
+                remaining_connections = list(self.connections)
+            for connection in remaining_connections:
+                connection.close()
 
 
 if __name__ == '__main__':

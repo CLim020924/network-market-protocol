@@ -1,5 +1,6 @@
-"""학습 2묶음: 소켓 생성까지. 주소 할당·접속·통신은 아직 구현하지 않았다."""
-from socket import socket, AF_INET, SOCK_STREAM
+"""학습 3묶음: 다중 TCP 접속과 종료. 메시지 수신·사용자 등록은 다음 묶음에서 채운다."""
+from socket import socket, AF_INET, SOCK_STREAM, SHUT_RDWR
+from threading import Event
 
 HOST = '127.0.0.1'
 PORT = 5070
@@ -8,10 +9,18 @@ PORT = 5070
 # 1. 통신: 모든 기능이 이 객체 한 개를 공유한다. recv는 수신 스레드 한 곳에서만 호출한다.
 class Connection:
     def __init__(self, host, port, emit, on_message, on_closed):
-        pass
+        self.host, self.port = host, port
+        self.emit = emit
+        self.on_message = on_message
+        self.on_closed = on_closed
+        self.connection_socket = None
+        self.stop_event = Event()
 
     def connect(self):
         self.connection_socket = socket(AF_INET, SOCK_STREAM)
+        self.connection_socket.settimeout(3)
+        self.connection_socket.connect((self.host, self.port))
+        self.connection_socket.settimeout(1)
 
     def send(self, command, *fields):
         pass
@@ -32,7 +41,14 @@ class Connection:
         pass
 
     def close(self):
-        pass
+        if self.connection_socket is None or self.stop_event.is_set():
+            return
+        self.stop_event.set()
+        try:
+            self.connection_socket.shutdown(SHUT_RDWR)
+        except OSError:
+            pass
+        self.connection_socket.close()
 
 
 # 2. 목록 공통 규칙: BEGIN의 개수와 END까지 모은 행 수를 비교한다.
@@ -152,7 +168,7 @@ class PhotoClient:
 # 8. 조립/응답 분류: 기능의 자료를 대신 관리하지 않고 담당 객체를 선택한다.
 class Client:
     def __init__(self, host=HOST, port=PORT, echo=False):
-        pass
+        self.connection = Connection(host, port, self.emit, self.handle_message, self.on_closed)
 
     def connect(self, name):
         pass
@@ -161,7 +177,7 @@ class Client:
         pass
 
     def close(self):
-        pass
+        self.connection.close()
 
     def emit(self, event_kind, **data):
         pass
@@ -171,7 +187,16 @@ class Client:
 
 
 def main():
-    pass
+    client = Client()
+    try:
+        client.connection.connect()
+        connection_socket = client.connection.connection_socket
+        print('접속:', connection_socket.getsockname(), '->', connection_socket.getpeername(), flush=True)
+        input('연결 유지 중입니다. Enter를 누르면 이 클라이언트만 종료합니다. ')
+    except (OSError, KeyboardInterrupt, EOFError) as error:
+        print('종료:', error, flush=True)
+    finally:
+        client.close()
 
 
 if __name__ == '__main__':
