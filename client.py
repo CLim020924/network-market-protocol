@@ -1,133 +1,169 @@
-"""3단계: 이름을 등록하고 서버가 발급한 ID로 연결을 유지하는 콘솔 클라이언트."""
+"""학습용 기본 프레임. Client의 각 메서드 내용은 단계별로 채운다."""
 from socket import socket, AF_INET, SOCK_STREAM, SHUT_RDWR, timeout
-from threading import Thread, Event
+from threading import Thread, Lock, Event
+from queue import Queue, Empty
 
 HOST = '127.0.0.1'
 PORT = 5070
-MAX_LINE = 4096
 
-
-# 1. 실행 한 번마다 독립된 Client 객체와 소켓을 사용한다.
 class Client:
-    def __init__(self, host=HOST, port=PORT):
-        self.host = host
-        self.port = port
-        self.connection_socket = None
-        self.user_id = None
-        self.name = ''
-        self.receive_buffer = b''
-        self.stop_event = Event()
-        self.registration_done = Event()
-        self.registration_error = None
 
-    # 2. TCP 연결 후 이름 등록. 성공하면 서버가 정한 정수 ID를 반환한다.
+    # 1. 사용자별 클라이언트 상태
+    def __init__(self, host=HOST, port=PORT, echo=False):
+        # 객체가 보관할 값을 준비 — 이 자리에 구현
+        pass
+
+    def emit(self, event_kind, **data):
+        # 해석한 결과를 화면에 전달 — 이 자리에 구현
+        pass
+
+
+    # 2. 서버 접속
     def connect(self, name):
-        self.name = name.strip()
-        self.connection_socket = socket(AF_INET, SOCK_STREAM)
-        try:
-            self.connection_socket.settimeout(3)
-            self.connection_socket.connect((self.host, self.port))
-            self.connection_socket.settimeout(1)
-            Thread(target=self.listen_for_messages, daemon=True).start()
-            self.send('ID', self.name)
-            registered = self.registration_done.wait(5)
-            if not registered or self.user_id is None:
-                raise ValueError(self.registration_error or 'CONNECTION_CLOSED')
-            return self.user_id
-        except (OSError, ValueError):
-            self.close()
-            raise
+        # 서버 접속과 이름 등록 — 이 자리에 구현
+        pass
 
-    # 3. 요청: 콜론으로 필드를 구분하고 LF로 메시지 끝을 구분한다.
+
+    # 3. 공통 송수신
     def send(self, command, *fields):
-        text_fields = list(map(str, (command, *fields)))
-        for field in text_fields:
-            if any(char in field for char in ':\r\n'):
-                raise ValueError('BAD_VALUE')
-        packet = (':'.join(text_fields) + '\n').encode('utf-8')
-        if len(packet) - 1 > MAX_LINE:
-            raise ValueError('MESSAGE_TOO_LONG')
-        if self.stop_event.is_set() or self.connection_socket is None:
-            raise OSError('CONNECTION_CLOSED')
-        self.connection_socket.sendall(packet)
+        # 요청 전송 — 이 자리에 구현
+        pass
 
-    def receive_into_buffer(self):
-        while not self.stop_event.is_set():
-            try:
-                received_data = self.connection_socket.recv(65536)
-                if not received_data:
-                    raise ConnectionError('CONNECTION_CLOSED')
-                self.receive_buffer += received_data
-                return
-            except timeout:
-                continue
-        raise ConnectionError('CONNECTION_CLOSED')
+    def send_line(self, *fields):
+        # 요청 한 줄 만들기·전송 — 이 자리에 구현
+        pass
+
+    def receive_into_buffer(self, deadline=None):
+        # 받은 바이트를 수신 버퍼에 누적 — 이 자리에 구현
+        pass
 
     def receive_line(self):
-        while b'\n' not in self.receive_buffer:
-            if len(self.receive_buffer) > MAX_LINE:
-                raise ValueError('BAD_FRAME')
-            self.receive_into_buffer()
-        raw_line, self.receive_buffer = self.receive_buffer.split(b'\n', 1)
-        if len(raw_line) > MAX_LINE or b'\r' in raw_line:
-            raise ValueError('BAD_FRAME')
-        return raw_line.decode('utf-8')
+        # 수신 버퍼에서 LF까지 한 메시지를 꺼내기 — 이 자리에 구현
+        pass
 
-    # 4. 수신은 별도 스레드에서 계속 진행하여 input 대기 중에도 종료를 감지한다.
+    def receive_bytes(self, byte_count):
+        # 사진 크기만큼 원본 바이트 꺼내기 — 이 자리에 구현
+        pass
+
     def listen_for_messages(self):
-        try:
-            while not self.stop_event.is_set():
-                line = self.receive_line()
-                print('\n[서버 응답]', line, flush=True)
-                self.handle_message(line.split(':'))
-        except (OSError, ValueError, IndexError) as error:
-            if not self.stop_event.is_set():
-                print('수신 종료:', error, flush=True)
-        finally:
-            self.stop_event.set()
-            self.registration_done.set()
-            self.connection_socket.close()
-            print('서버 연결 종료. 입력 대기 중이면 Enter를 누르세요.', flush=True)
+        # 클라이언트 수신 반복 — 이 자리에 구현
+        pass
 
-    def handle_message(self, fields):
-        if fields[:2] == ['Success', 'ID']:
-            _, _, user_id, name, registration_status = fields
-            self.user_id = int(user_id)
-            self.name = name
-            self.registration_done.set()
-        elif fields[:2] == ['Fail', 'ID']:
-            self.registration_error = fields[-1]
-            self.registration_done.set()
-
-    # 5. 정상 종료 요청을 보내고 이 클라이언트의 소켓을 정리한다.
     def close(self):
-        if self.connection_socket is None or self.stop_event.is_set():
-            return
-        try:
-            if self.user_id is not None:
-                self.send('QUIT')
-        except (OSError, ValueError):
-            pass
-        self.stop_event.set()
-        try:
-            self.connection_socket.shutdown(SHUT_RDWR)
-        except OSError:
-            pass
-        self.connection_socket.close()
+        # 연결 정리 — 이 자리에 구현
+        pass
 
 
+    # 4. 응답 분류·해석
+    def handle_message(self, fields):
+        # 클라이언트 응답 분류 — 이 자리에 구현
+        pass
+
+    def handle_snapshot(self, fields):
+        # 목록·대화 기록 수신 묶음 처리 — 이 자리에 구현
+        pass
+
+    def handle_item(self, fields):
+        # 상품 요청 처리 — 이 자리에 구현
+        pass
+
+    def handle_chat(self, fields):
+        # 방·채팅 요청 또는 응답 처리 — 이 자리에 구현
+        pass
+
+    def handle_photo(self, fields):
+        # 사진 요청 또는 응답 처리 — 이 자리에 구현
+        pass
+
+    def handle_notice(self, fields):
+        # 서버 알림 처리 — 이 자리에 구현
+        pass
+
+    def update_order_status(self, order_id, status):
+        # 주문 상태·화면 반영 — 이 자리에 구현
+        pass
+
+    def handle_success(self, fields):
+        # 성공 응답 처리 — 이 자리에 구현
+        pass
+
+    def handle_failure(self, fields):
+        # 실패 응답 처리 — 이 자리에 구현
+        pass
+
+
+    # 5. 상품 요청
+    def create_item(self, title, price, description):
+        # 상품 등록 요청 — 이 자리에 구현
+        pass
+
+    def edit_item(self, item_id, title, price, description):
+        # 상품 수정 요청 — 이 자리에 구현
+        pass
+
+    def list_items(self, keyword=''):
+        # 목록·검색 요청 — 이 자리에 구현
+        pass
+
+    def detail(self, item_id):
+        # 상품 상세 요청 — 이 자리에 구현
+        pass
+
+
+    # 6. 방·채팅 요청
+    def open_room(self, item_id):
+        # 문의방 요청 — 이 자리에 구현
+        pass
+
+    def list_rooms(self):
+        # 내 방 목록 요청 — 이 자리에 구현
+        pass
+
+    def history(self, room_id):
+        # 과거 대화 요청 — 이 자리에 구현
+        pass
+
+    def chat(self, room_id, message_text):
+        # 채팅 요청 — 이 자리에 구현
+        pass
+
+
+    # 7. 주문 요청
+    def buy(self, item_id):
+        # 예약 요청 — 이 자리에 구현
+        pass
+
+    def pay(self, order_id, success=True):
+        # 모의 결제 요청 — 이 자리에 구현
+        pass
+
+    def cancel(self, order_id):
+        # 예약 취소 요청 — 이 자리에 구현
+        pass
+
+
+    # 8. 사진 요청·파일 처리
+    def get_photo(self, item_id):
+        # 사진 다운로드 요청 — 이 자리에 구현
+        pass
+
+    def save_photo(self, item_id, path):
+        # 받은 사진 저장 — 이 자리에 구현
+        pass
+
+    def wait_photo(self):
+        # 사진 전송 단계 응답 대기 — 이 자리에 구현
+        pass
+
+    def upload_photo(self, item_id, path):
+        # 사진 업로드 — 이 자리에 구현
+        pass
+
+
+# 9. 클라이언트 실행
 def main():
-    client = Client()
-    try:
-        name = input('사용자 이름: ')
-        user_id = client.connect(name)
-        print(f'접속 완료: {client.name} / 사용자 ID {user_id}', flush=True)
-        print('내 소켓 주소:', client.connection_socket.getsockname(), flush=True)
-        input('연결 유지 중입니다. 종료하려면 Enter를 누르세요: ')
-    except (OSError, ValueError, KeyboardInterrupt, EOFError) as error:
-        print('클라이언트 종료:', error, flush=True)
-    finally:
-        client.close()
+    # 사용자 입력·클라이언트 실행 — 이 자리에 구현
+    pass
 
 
 if __name__ == '__main__':
